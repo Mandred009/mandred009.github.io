@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' https://api.github.com; img-src 'self' data:; base-uri 'none'; form-action 'none'">
+<title>Marginalia · Harsha’s Bookshelf</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css"><script defer src="app.js"></script></head>
+<body>
+<header><div class="wrap"><a href="#" id="brand"><svg width="34" height="36" viewBox="0 0 36 36" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M18 31Q12 26 2 27V8Q10 7 18 13Q26 7 34 8V27Q25 26 18 31V13M6 4Q14 5 18 11Q22 5 30 4M7 14l7 2m-7 3 7 2m8-5 7-2m-7 7 7-2"/></svg>Marginalia</a>
+<nav><a href="#" id="shelf">Bookshelf</a><a href="#insights" id="feed">Insights</a></nav>
+<label id="search"><span data-i="search"></span><input id="query" type="search" placeholder="Search books & insights" aria-label="Search books and insights"><kbd>/</kbd></label>
+<button id="owner" title="Owner sign in" aria-label="Owner sign in"><span data-i="lock"></span></button></div></header>
+<section id="hero"><svg id="scene" viewBox="0 0 1440 300" preserveAspectRatio="xMidYMid slice" aria-hidden="true"></svg><div class="wrap"><div class="eyebrow">HARSHA’S READING JOURNAL</div><h1>My <em>Bookshelf</em></h1><div id="stats"></div></div></section>
+<main class="wrap"><div id="bar"><div id="filters"></div><button id="shuffle"><span data-i="shuffle"></span>Random insight</button></div><div id="admin"></div><div id="results" aria-live="polite">Opening the library…</div></main>
+<footer class="wrap">Marginalia &nbsp; · &nbsp; Reading notes and excerpts collected by Harsha</footer>
+<dialog id="modal"><button id="close" aria-label="Close">×</button><div id="body"></div></dialog>
+</body></html>
