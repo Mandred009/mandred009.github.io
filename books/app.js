@@ -60,7 +60,7 @@ $('h1').innerHTML=feed?'All <em>Insights</em>':'My <em>Bookshelf</em>';
 $('#stats').innerHTML=icon('book',20)+books.length+' books<i></i>'+icon('note',19)+all().length+' insights';
 $('#owner').classList.toggle('on',!!token);
 $('#owner').title=token?'Sign out':'Owner sign in';$('#owner').setAttribute('aria-label',$('#owner').title);
-$('#admin').innerHTML=token?btn('add','+ Add insight','pill primary')+btn('new','+ Add book')+btn('logout','Sign out'):'';
+$('#admin').innerHTML=token?btn('add','+ Add insights','pill primary')+btn('new','+ Add book')+btn('logout','Sign out'):'';
 $('#filters').innerHTML=['All',...new Set(books.map(b=>b.genre))].map((g,i)=>btn('filter:'+i,esc(g),g===genre?'on':'')).join('');
 let results=books.filter(b=>allowed(b)&&(matches(b)||b.notes.some(n=>fold(n.text).includes(q))));
 let entries=all().filter(({b,n})=>allowed(b)&&(matches(b)||fold(n.text+' '+(n.section||'')).includes(q)));
@@ -68,7 +68,7 @@ let grid=results.map(b=>`<a class="card" href="#book-${b.id}">${cover(b)}<h3>${e
 $('#results').innerHTML=(!feed?grid&&`<div class="grid">${grid}</div>`:'')+((feed||q)&&entries.length?`<div class="stream"><h3>${entries.length} insight${entries.length===1?'':'s'}</h3>${entries.map(e=>note(e)).join('')}</div>`:'')||'<p>No matches. Try another title, author or phrase.</p>'+btn('clear','Clear filters');
 }
 function reader(b){
- active=b;show(`<div class="row">${cover(b)}<div><h2>${esc(b.title)}</h2><small>${esc(b.author)} · ${esc(b.genre)}</small></div></div>${token?btn('add:'+b.id,'+ Add insight','pill primary')+btn('book:'+b.id,'Edit book'):''}<p><small>${b.notes.length} collected notes and excerpts</small></p>`+b.notes.map((n,i)=>note({b,n,i},false)).join(''))
+ active=b;show(`<div class="row">${cover(b)}<div><h2>${esc(b.title)}</h2><small>${esc(b.author)} · ${esc(b.genre)}</small></div></div>${token?btn('add:'+b.id,'+ Add insights','pill primary')+btn('book:'+b.id,'Edit book'):''}<p><small>${b.notes.length} collected notes and excerpts</small></p>`+b.notes.map((n,i)=>note({b,n,i},false)).join(''))
 }
 function route(){
  if(!books.length||busy)return;
@@ -126,23 +126,76 @@ async function save(next){
  $('#admin').setAttribute('role','status');
  setTimeout(()=>{$('#admin').insertAdjacentHTML('beforeend','<small>Saved to GitHub. Public updates can take a few minutes.</small>')},0)
 }
+function splitInsights(value,mode='lines'){
+ const text=value.replace(/\r\n?/g,'\n').trim();
+ const marker=/^[ \t]*(?:[-*•‣▪–]|\d{1,3}[.)])[ \t]+/;
+ let parts=[];
+ if(mode==='single')parts=[text];
+ else if(mode==='paragraphs')parts=text.split(/\n(?:[ \t]*\n)+/);
+ else if(mode==='list'){
+  for(const line of text.split('\n')){
+   if(marker.test(line))parts.push(line.replace(marker,''));
+   else if(parts.length)parts[parts.length-1]+='\n'+line;
+   else parts.push(line);
+  }
+ }else parts=text.split('\n').map(line=>line.replace(marker,''));
+ return parts.map(s=>s.trim()).filter(Boolean).map(text=>({text}));
+}
+const entryFields=`<label>Insights<textarea required name="text" placeholder="Paste your highlights here, one per line…"></textarea></label>
+<label>Split by<select name="mode">
+<option value="lines">Each line</option>
+<option value="paragraphs">Blank lines between paragraphs</option>
+<option value="list">Bullets or numbers (keep wrapped lines together)</option>
+<option value="single">Keep everything as one insight</option>
+</select></label>
+<small id="hint"></small>
+<details style="margin:16px 0"><summary style="cursor:pointer" aria-live="polite" id="total"></summary>
+<ol style="max-height:220px;overflow:auto;padding-left:30px;line-height:1.5;overflow-wrap:anywhere" id="preview"></ol></details>`;
+function bindPreview(){
+ const update=()=>{
+  const mode=$('form select[name=mode]').value;
+  const notes=splitInsights($('form textarea').value,mode);
+  $('#hint').textContent=({lines:'Blank lines are skipped. Leading bullets and list numbers are removed.',paragraphs:'Leave an empty line between insights. Line breaks within each insight stay intact.',list:'Start each item with a bullet, a dash, 1. or 1) followed by a space.',single:'Your original line breaks and list markers are preserved.'})[mode];
+  const count=notes.length+' insight'+(notes.length===1?'':'s');
+  $('#total').textContent='Preview · '+count;
+  $('#preview').innerHTML=notes.map(n=>'<li style="white-space:pre-wrap;margin-bottom:10px">'+esc(n.text)+'</li>').join('');
+  $('form button').textContent=notes.length?'Publish '+count:'Publish';
+ };
+ $('form').oninput=update;update();
+}
 function editor(op,b,index){
  if(!token)return;
- let next=structuredClone(books),target=next.find(t=>t.id===b?.id);
- if(op==='book'||op==='new'){
- let field=(label,key)=>`<label>${label}<input required maxlength="85" name="${key}" value="${esc(b?.[key]||'')}"></label>`;
- form(b?'Edit book':'Add book',field('Title','title')+field('Author','author')+field('Topic','genre')+(b?'':'<label>First insight<textarea required name="text"></textarea></label>'),'Publish',async d=>{
- for(let k in d){d[k]=d[k].trim();if(!d[k])throw Error('Please complete each field.')}
- if(b)Object.assign(target,d);else next.unshift({id:Math.max(...books.map(t=>t.id))+1,title:d.title,author:d.author,genre:d.genre,notes:[{text:d.text}]});
- await save(next)
- });return
+ const editing=op==='edit',metadata=op==='book',creating=op==='new';
+ const field=(label,key)=>`<label>${label}<input required maxlength="85" name="${key}" value="${esc(b?.[key]||'')}"></label>`;
+ let title,fields;
+ if(metadata||creating){
+  title=metadata?'Edit book':'Add book';
+  fields=field('Title','title')+field('Author','author')+field('Topic','genre')+(creating?entryFields:'');
+ }else if(editing){
+  title='Edit insight';
+  fields=`<p>${esc(b.title)}</p><label>Insight<textarea required name="text">${esc(b.notes[index].text)}</textarea></label>`;
+ }else{
+  title='Add insights';
+  fields=`<label>Book<select name="id">${books.map(t=>`<option value="${t.id}" ${t===b?'selected':''}>${esc(t.title)}</option>`).join('')}</select></label>`+entryFields;
  }
- let editing=op==='edit';
- form(editing?'Edit insight':'Add insight',editing?`<p>${esc(b.title)}</p><label>Insight<textarea required name="text">${esc(b.notes[index].text)}</textarea></label>`:`<label>Book<select name="id">${books.map(t=>`<option value="${t.id}" ${t===b?'selected':''}>${esc(t.title)}</option>`).join('')}</select></label><label>Insight<textarea required name="text" placeholder="What stayed with you?"></textarea></label>`,'Publish',async d=>{
- let text=d.text.trim();if(!text)throw Error('Write an insight first.');
- if(editing)target.notes[index].text=text;else next.find(t=>t.id===+d.id).notes.unshift({text});
- await save(next)
- })
+ form(title,fields,'Publish',async d=>{
+  const next=structuredClone(books);
+  const target=next.find(t=>t.id===(b?.id??Number(d.id)));
+  for(const k of Object.keys(d)){
+   d[k]=String(d[k]).trim();
+   if(!d[k])throw Error('Please complete each field.');
+  }
+  if(metadata)Object.assign(target,d);
+  else if(editing)target.notes[index].text=d.text;
+  else{
+   const notes=splitInsights(d.text,d.mode);
+   if(!notes.length)throw Error('Write at least one insight.');
+   if(creating)next.unshift({id:Math.max(...books.map(t=>t.id))+1,title:d.title,author:d.author,genre:d.genre,notes});
+   else target.notes=notes.concat(target.notes);
+  }
+  await save(next)
+ });
+ if(!metadata&&!editing)bindPreview();
 }
 document.onclick=e=>{
  let el=e.target.closest('[data-act]');if(!el||busy)return;
